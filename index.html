@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>El Clasico 26 - 3D Football</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0f14; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #fff; }
+    #game-container { position: fixed; inset: 0; }
+
+    /* Menu Overlay */
+    #menu-screen {
+      position: fixed; inset: 0; z-index: 100;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(16,32,48,0.85) 0%, rgba(5,8,12,0.96) 100%);
+      backdrop-filter: blur(8px);
+    }
+    .title-badge { font-size: 13px; letter-spacing: 4px; color: #00e676; margin-bottom: 8px; text-transform: uppercase; font-weight: 700; }
+    h1 { font-size: clamp(32px, 6vw, 64px); font-weight: 900; letter-spacing: 2px; margin-bottom: 6px; text-shadow: 0 4px 24px rgba(0,0,0,0.8); }
+    .subtitle { font-size: 14px; color: #b0bec5; margin-bottom: 36px; letter-spacing: 1px; }
+    .menu-buttons { display: flex; gap: 18px; }
+    .menu-btn {
+      padding: 14px 48px; font-size: 18px; font-weight: 800; letter-spacing: 2px; border: none; border-radius: 50px;
+      cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; text-transform: uppercase;
+    }
+    .menu-btn:active { transform: scale(0.95); }
+    #btn-play { background: linear-gradient(135deg, #00e676, #00b248); color: #05140b; box-shadow: 0 0 25px rgba(0,230,118,0.4); }
+    #btn-exit { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.25); }
+
+    /* HUD */
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; display: none; }
+    #top-bar {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 14px; pointer-events: auto;
+    }
+    #scoreboard {
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(10,14,20,0.85); border: 1px solid rgba(255,255,255,0.15);
+      padding: 6px 18px; border-radius: 30px; font-weight: 800; font-size: 15px; backdrop-filter: blur(6px);
+    }
+    .team-tag { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .score-num { font-size: 18px; color: #00e676; min-width: 18px; text-align: center; }
+    #timer { color: #cfd8dc; font-size: 13px; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+    /* 6. Pause Button (Top) */
+    #btn-pause {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: rgba(10,14,20,0.85); border: 1px solid rgba(255,255,255,0.25);
+      color: #fff; font-size: 15px; font-weight: 900; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px);
+    }
+
+    /* 1. Joystick (Bottom Left) */
+    #joystick-zone {
+      position: absolute; bottom: 26px; left: 26px; width: 130px; height: 130px;
+      border-radius: 50%; background: rgba(255,255,255,0.08);
+      border: 2px solid rgba(255,255,255,0.2); pointer-events: auto;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #joystick-knob {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.85), rgba(180,200,220,0.45));
+      box-shadow: 0 4px 14px rgba(0,0,0,0.5); transform: translate(0, 0);
+    }
+
+    /* 2-5. Action Buttons (Bottom Right) */
+    #actions-zone {
+      position: absolute; bottom: 24px; right: 24px; width: 210px; height: 180px; pointer-events: none;
+    }
+    .action-btn {
+      position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35);
+      color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 0.5px;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: auto; backdrop-filter: blur(4px); box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+      transition: transform 0.08s;
+    }
+    .action-btn:active, .action-btn.active { transform: scale(0.9); filter: brightness(1.25); }
+
+    #btn-pass { width: 64px; height: 64px; bottom: 8px; left: 8px; background: rgba(0, 150, 255, 0.55); }
+    #btn-cross { width: 64px; height: 64px; top: 8px; left: 32px; background: rgba(255, 193, 7, 0.55); }
+    #btn-shoot { width: 76px; height: 76px; top: 24px; right: 6px; background: rgba(244, 67, 54, 0.65); font-size: 13px; }
+    #btn-sprint { width: 64px; height: 64px; bottom: 4px; right: 14px; background: rgba(0, 230, 118, 0.55); }
+
+    /* Goal Banner */
+    #goal-banner {
+      position: fixed; top: 35%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
+      font-size: clamp(40px, 8vw, 84px); font-weight: 900; letter-spacing: 6px;
+      color: #00e676; text-shadow: 0 0 30px rgba(0,230,118,0.8), 0 4px 12px #000;
+      opacity: 0; pointer-events: none; z-index: 50; transition: all 0.3s ease;
+    }
+    #goal-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+    /* Pause Modal */
+    #pause-modal {
+      position: fixed; inset: 0; z-index: 90; display: none;
+      background: rgba(5,10,16,0.88); backdrop-filter: blur(8px);
+      align-items: center; justify-content: center; flex-direction: column; padding: 20px;
+    }
+    .pause-card {
+      background: rgba(20,28,38,0.95); border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 18px; padding: 22px 26px; max-width: 720px; width: 100%; max-height: 85vh; overflow-y: auto;
+    }
+    .pause-card h2 { text-align: center; margin-bottom: 14px; letter-spacing: 2px; }
+    .rosters { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; font-size: 12px; }
+    .roster-col h3 { font-size: 13px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.15); }
+    .roster-col p { color: #b0bec5; line-height: 1.5; }
+    .pause-actions { display: flex; justify-content: center; gap: 14px; }
+  </style>
+</head>
+<body>
+
+  <div id="game-container"></div>
+
+  <!-- Main Menu -->
+  <div id="menu-screen">
+    <div class="title-badge">Next-Gen Mobile Football</div>
+    <h1>EL CLÁSICO 26</h1>
+    <div class="subtitle">FC Barcelona vs Real Madrid • Licensed Rosters &amp; Physics</div>
+    <div class="menu-buttons">
+      <button id="btn-play" class="menu-btn">PLAY</button>
+      <button id="btn-exit" class="menu-btn">EXIT</button>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="top-bar">
+      <div id="scoreboard">
+        <div class="team-tag"><span class="dot" style="background:#a50044;"></span> BAR <span id="score-bar" class="score-num">0</span></div>
+        <span style="color:#546e7a;">-</span>
+        <div class="team-tag"><span id="score-rma" class="score-num">0</span> RMA <span class="dot" style="background:#ffffff;"></span></div>
+        <span id="timer">00:00</span>
+      </div>
+      <button id="btn-pause" aria-label="Pause">II</button>
+    </div>
+
+    <div id="joystick-zone">
+      <div id="joystick-knob"></div>
+    </div>
+
+    <div id="actions-zone">
+      <button id="btn-cross" class="action-btn">CROSS</button>
+      <button id="btn-shoot" class="action-btn">SHOOT</button>
+      <button id="btn-pass" class="action-btn">PASS</button>
+      <button id="btn-sprint" class="action-btn">SPRINT</button>
+    </div>
+  </div>
+
+  <div id="goal-banner">GOAL!</div>
+
+  <!-- Pause & Squad Modal -->
+  <div id="pause-modal">
+    <div class="pause-card">
+      <h2>PAUSED</h2>
+      <div class="rosters">
+        <div class="roster-col">
+          <h3 style="color:#edbb00;">FC Barcelona</h3>
+          <p><strong>Coach:</strong> Hansi Flick</p>
+          <p><strong>Starting XI:</strong> Ter Stegen, Koundé, Cubarsí, Araújo, Balde, De Jong, Pedri, Olmo, Yamal, Lewandowski, Raphinha</p>
+          <p><strong>Bench:</strong> Peña, Martínez, Gavi, Fermín, Casadó, Ferran Torres, Ansu Fati</p>
+        </div>
+        <div class="roster-col">
+          <h3 style="color:#ffffff;">Real Madrid</h3>
+          <p><strong>Coach:</strong> Carlo Ancelotti</p>
+          <p><strong>Starting XI:</strong> Courtois, Carvajal, Militão, Rüdiger, Mendy, Tchouaméni, Valverde, Bellingham, Rodrygo, Mbappé, Vinícius Jr</p>
+          <p><strong>Bench:</strong> Lunin, Alaba, Camavinga, Modrić, Arda Güler, Brahim, Endrick</p>
+        </div>
+      </div>
+      <div class="pause-actions">
+        <button id="btn-resume" class="menu-btn" style="padding:10px 28px;font-size:14px;background:#00e676;color:#05140b;">RESUME</button>
+        <button id="btn-quit" class="menu-btn" style="padding:10px 28px;font-size:14px;background:rgba(255,255,255,0.12);color:#fff;">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    // ---------- Licensed Team Data ----------
+    const SQUADS = {
+      BAR: {
+        name: 'FC Barcelona', coach: 'Hansi Flick', color: 0xa50044, shorts: 0x004d98,
+        xi: ['Ter Stegen', 'Koundé', 'Cubarsí', 'Araújo', 'Balde', 'De Jong', 'Pedri', 'Olmo', 'Yamal', 'Lewandowski', 'Raphinha'],
+        bench: ['Peña', 'Martínez', 'Gavi', 'Fermín', 'Casadó', 'Ferran Torres', 'Ansu Fati']
+      },
+      RMA: {
+        name: 'Real Madrid', coach: 'Carlo Ancelotti', color: 0xf5f5f5, shorts: 0xeaeaea,
+        xi: ['Courtois', 'Carvajal', 'Militão', 'Rüdiger', 'Mendy', 'Tchouaméni', 'Valverde', 'Bellingham', 'Rodrygo', 'Mbappé', 'Vinícius Jr'],
+        bench: ['Lunin', 'Alaba', 'Camavinga', 'Modrić', 'Arda Güler', 'Brahim', 'Endrick']
+      }
+    };
+
+    // ---------- Game State ----------
+    let running = false, paused = false;
+    let scoreBar = 0, scoreRma = 0, matchTime = 0, goalCooldown = 0;
+    const pitchW = 105, pitchL = 68; // standard pitch proportions (X: length, Z: width)
+
+    // Input State
+    const input = { x: 0, z: 0, sprint: false };
+
+    // ---------- Three.js Setup ----------
+    const container = document.getElementById('game-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1622);
+    scene.fog = new THREE.FogExp2(0x0b1622, 0.0045);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 400);
+    camera.position.set(0, 32, 42);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    // Lighting (Stadium Floodlights)
+    scene.add(new THREE.AmbientLight(0xcfe8ff, 0.45));
+    const hemi = new THREE.HemisphereLight(0x8ec5ff, 0x1e4620, 0.6);
+    scene.add(hemi);
+
+    const floodPos = [[-55, 48, -38], [55, 48, -38], [-55, 48, 38], [55, 48, 38]];
+    floodPos.forEach((p, idx) => {
+      const dl = new THREE.DirectionalLight(0xfff8e7, idx === 0 ? 1.1 : 0.45);
+      dl.position.set(p[0], p[1], p[2]);
+      if (idx === 0) {
+        dl.castShadow = true;
+        dl.shadow.mapSize.set(2048, 2048);
+        dl.shadow.camera.near = 10;
+        dl.shadow.camera.far = 160;
+        const d = 65;
+        dl.shadow.camera.left = -d; dl.shadow.camera.right = d;
+        dl.shadow.camera.top = d; dl.shadow.camera.bottom = -d;
+      }
+      scene.add(dl);
+    });
+
+    // Pitch Texture (Canvas)
+    function createPitchTexture() {
+      const c = document.createElement('canvas');
+      c.width = 2048; c.height = 1024;
+      const ctx = c.getContext('2d');
+      const stripes = 18;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#2b7a38' : '#246830';
+        ctx.fillRect((i * c.width) / stripes, 0, c.width / stripes + 1, c.height);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = 6;
+      const pad = 40;
+      ctx.strokeRect(pad, pad, c.width - pad * 2, c.height - pad * 2);
+      // Halfway line & center circle
+      ctx.beginPath(); ctx.moveTo(c.width / 2, pad); ctx.lineTo(c.width / 2, c.height - pad); ctx.stroke();
+      ctx.beginPath(); ctx.arc(c.width / 2, c.height / 2, 120, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.width / 2, c.height / 2, 8, 0, Math.PI * 2); ctx.fill();
+      // Penalty boxes
+      const bw = 280, bh = 520;
+      ctx.strokeRect(pad, (c.height - bh) / 2, bw, bh);
+      ctx.strokeRect(c.width - pad - bw, (c.height - bh) / 2, bw, bh);
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    const pitch = new THREE.Mesh(
+      new THREE.PlaneGeometry(pitchW + 8, pitchL + 8),
+      new THREE.MeshStandardMaterial({ map: createPitchTexture(), roughness: 0.88, metalness: 0.04 })
+    );
+    pitch.rotation.x = -Math.PI / 2;
+    pitch.receiveShadow = true;
+    scene.add(pitch);
+
+    // Goals
+    function createGoal(xSide) {
+      const g = new THREE.Group();
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.4 });
+      const postGeo = new THREE.CylinderGeometry(0.14, 0.14, 4.2, 10);
+      const p1 = new THREE.Mesh(postGeo, postMat); p1.position.set(0, 2.1, -4.5);
+      const p2 = new THREE.Mesh(postGeo, postMat); p2.position.set(0, 2.1, 4.5);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 9.2, 10), postMat);
+      bar.rotation.x = Math.PI / 2; bar.position.set(0, 4.2, 0);
+      const net = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 4.1, 9),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.25 })
+      );
+      net.position.set(xSide * 1.3, 2.05, 0);
+      g.add(p1, p2, bar, net);
+      g.position.x = xSide * (pitchW / 2);
+      scene.add(g);
+    }
+    createGoal(-1);
+    createGoal(1);
+
+    // Stadium Stands (Atmosphere)
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.9 });
+    const standN = new THREE.Mesh(new THREE.BoxGeometry(125, 16, 14), standMat);
+    standN.position.set(0, 8, -46); scene.add(standN);
+    const standS = standN.clone(); standS.position.z = 46; scene.add(standS);
+    const standW = new THREE.Mesh(new THREE.BoxGeometry(14, 16, 90), standMat);
+    standW.position.set(-64, 8, 0); scene.add(standW);
+    const standE = standW.clone(); standE.position.x = 64; scene.add(standE);
+
+    // Ball
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.08 })
+    );
+    ball.castShadow = true;
+    ball.position.set(0, 0.42, 0);
+    scene.add(ball);
+    const ballVel = new THREE.Vector3();
+
+    // Players
+    function createPlayerMesh(jerseyColor, shortsColor) {
+      const grp = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: 0xe0ac69, roughness: 0.65 });
+      const jersey = new THREE.MeshStandardMaterial({ color: jerseyColor, roughness: 0.55 });
+      const shorts = new THREE.MeshStandardMaterial({ color: shortsColor, roughness: 0.6 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.15, 0.55), jersey);
+      torso.position.y = 1.65; torso.castShadow = true;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 14), skin);
+      head.position.y = 2.55; head.castShadow = true;
+      const legGeo = new THREE.BoxGeometry(0.3, 0.95, 0.34);
+      const legL = new THREE.Mesh(legGeo, shorts); legL.position.set(-0.22, 0.55, 0); legL.castShadow = true;
+      const legR = new THREE.Mesh(legGeo, shorts); legR.position.set(0.22, 0.55, 0); legR.castShadow = true;
+
+      grp.add(torso, head, legL, legR);
+      return grp;
+    }
+
+    const barPlayers = [];
+    const rmaPlayers = [];
+    const barForm = [[-45,0],[-30,-16],[-30,-5],[-30,5],[-30,16],[-14,-10],[-14,0],[-14,10],[-3,-18],[-1,0],[-3,18]];
+    const rmaForm = [[45,0],[30,-16],[30,-5],[30,5],[30,16],[14,-10],[14,0],[14,10],[3,-18],[1,0],[3,18]];
+
+    barForm.forEach((p, i) => {
+      const mesh = createPlayerMesh(SQUADS.BAR.color, SQUADS.BAR.shorts);
+      mesh.position.set(p[0], 0, p[1]);
+      scene.add(mesh);
+      barPlayers.push({ mesh, homeX: p[0], homeZ: p[1], name: SQUADS.BAR.xi[i], isGK: i === 0 });
+    });
+
+    rmaForm.forEach((p, i) => {
+      const mesh = createPlayerMesh(SQUADS.RMA.color, SQUADS.RMA.shorts);
+      mesh.position.set(p[0], 0, p[1]);
+      scene.add(mesh);
+      rmaPlayers.push({ mesh, homeX: p[0], homeZ: p[1], name: SQUADS.RMA.xi[i], isGK: i === 0 });
+    });
+
+    // Active Player Marker
+    const activeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 0.95, 24),
+      new THREE.MeshBasicMaterial({ color: 0x00e676, side: THREE.DoubleSide })
+    );
+    activeRing.rotation.x = -Math.PI / 2;
+    activeRing.position.y = 0.05;
+    scene.add(activeRing);
+
+    let activePlayer = barPlayers[9]; // Lewandowski
+
+    function resetKickoff() {
+      ball.position.set(0, 0.42, 0);
+      ballVel.set(0, 0, 0);
+      barPlayers.forEach(p => p.mesh.position.set(p.homeX, 0, p.homeZ));
+      rmaPlayers.forEach(p => p.mesh.position.set(p.homeX, 0, p.homeZ));
+      activePlayer = barPlayers[9];
+    }
+
+    // ---------- Actions (Pass, Cross, Shoot) ----------
+    function kickBall(power, lift, dirX, dirZ) {
+      const dist = activePlayer.mesh.position.distanceTo(ball.position);
+      if (dist < 2.8) {
+        const len = Math.hypot(dirX, dirZ) || 1;
+        ballVel.set((dirX / len) * power, lift, (dirZ / len) * power);
+      }
+    }
+
+    function doPass() {
+      let best = null, bestD = Infinity;
+      barPlayers.forEach(p => {
+        if (p !== activePlayer) {
+          const d = p.mesh.position.distanceTo(activePlayer.mesh.position);
+          if (d < bestD) { bestD = d; best = p; }
+        }
+      });
+      if (best) {
+        const dx = best.mesh.position.x - ball.position.x;
+        const dz = best.mesh.position.z - ball.position.z;
+        kickBall(22, 1.5, dx, dz);
+        activePlayer = best;
+      }
+    }
+
+    function doCross() {
+      const dx = (input.x !== 0 || input.z !== 0) ? input.x : 1;
+      const dz = (input.x !== 0 || input.z !== 0) ? input.z : -0.3;
+      kickBall(24, 11.5, dx, dz);
+    }
+
+    function doShoot() {
+      const dx = (pitchW / 2) - ball.position.x;
+      const dz = (input.z * 6) - ball.position.z;
+      kickBall(34, 5.2, dx, dz);
+    }
+
+    // ---------- UI & Controls ----------
+    const menuEl = document.getElementById('menu-screen');
+    const hudEl = document.getElementById('hud');
+    const pauseModal = document.getElementById('pause-modal');
+    const goalBanner = document.getElementById('goal-banner');
+
+    document.getElementById('btn-play').onclick = () => {
+      menuEl.style.display = 'none';
+      hudEl.style.display = 'block';
+      running = true; paused = false;
+    };
+    document.getElementById('btn-exit').onclick = () => {
+      window.close();
+      alert('Game closed. You can now exit this tab.');
+    };
+    document.getElementById('btn-pause').onclick = () => {
+      paused = true; pauseModal.style.display = 'flex';
+    };
+    document.getElementById('btn-resume').onclick = () => {
+      paused = false; pauseModal.style.display = 'none';
+    };
+    document.getElementById('btn-quit').onclick = () => {
+      paused = false; running = false;
+      pauseModal.style.display = 'none';
+      hudEl.style.display = 'none';
+      menuEl.style.display = 'flex';
+      resetKickoff();
+    };
+
+    document.getElementById('btn-pass').addEventListener('touchstart', e => { e.preventDefault(); doPass(); });
+    document.getElementById('btn-pass').addEventListener('moused
